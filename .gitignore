@@ -1,0 +1,30 @@
+# Virtual environment
+venv/
+.venv/
+
+# Runtime data & ML models
+data/
+models/
+*.db
+*.db-wal
+*.db-shm
+*.pkl
+*.joblib
+
+# Python cache & build artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+
+# IDE & OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+
+# Temporary reports
+battery-report*.html
+*.tmp

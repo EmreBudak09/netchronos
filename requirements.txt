@@ -1,0 +1,23 @@
+# Core system monitoring
+psutil>=5.9.8
+nvidia-ml-py>=12.535.133
+
+# Backend API & realtime streaming
+fastapi>=0.110.0
+uvicorn[standard]>=0.29.0
+websockets>=12.0
+
+# Desktop window wrapper
+pywebview>=5.1
+
+# Hardware diagnostics (audio & camera)
+sounddevice>=0.4.6
+opencv-python>=4.9.0
+
+# Anomaly detection / ML
+scikit-learn>=1.4.0
+numpy>=1.26.0
+
+# Windows-only optional hardware detection (handled with try/except at runtime)
+wmi>=1.5.1; sys_platform == "win32"
+pywin32>=306; sys_platform == "win32"

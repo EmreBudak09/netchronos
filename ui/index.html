@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NetChronos // System Command Suite</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Left Sidebar -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-logo">
+          <svg viewBox="0 0 36 36" fill="none">
+            <polygon points="18,2 33,10.5 33,25.5 18,34 3,25.5 3,10.5" stroke="#ff2e4c" stroke-width="2" fill="rgba(255,46,76,0.12)" />
+            <polygon points="18,8 27,13 27,23 18,28 9,23 9,13" stroke="#00e5ff" stroke-width="1.5" fill="rgba(0,229,255,0.08)" />
+            <circle cx="18" cy="18" r="3.5" fill="#ff2e4c" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-name">NET<span>CHRONOS</span></span>
+          <span class="brand-sub">COMMAND SUITE</span>
+        </div>
+      </div>
+
+      <nav class="nav-list" aria-label="Ana Menü">
+        <button class="nav-item active" data-tab="vitals">
+          <span class="nav-icon">◈</span>
+          <span class="nav-label">Vitals</span>
+        </button>
+        <button class="nav-item" data-tab="diagnostics">
+          <span class="nav-icon">◎</span>
+          <span class="nav-label">Diagnostics</span>
+        </button>
+        <button class="nav-item" data-tab="optimizer">
+          <span class="nav-icon">✦</span>
+          <span class="nav-label">Optimizer</span>
+        </button>
+        <button class="nav-item" data-tab="benchmark">
+          <span class="nav-icon">⚡</span>
+          <span class="nav-label">Benchmark</span>
+        </button>
+        <button class="nav-item" data-tab="ai-radar">
+          <span class="nav-icon">◉</span>
+          <span class="nav-label">AI Radar</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="conn-pill" id="ws-status">
+          <span class="dot"></span>
+          <span class="text">Bağlanıyor...</span>
+        </div>
+        <div class="sys-mini" id="sys-mini-info">
+          <div id="mini-host">--</div>
+          <div id="mini-os" class="muted">--</div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="main-content">
+      <header class="topbar">
+        <div>
+          <h1 id="page-title">System Vitals</h1>
+          <p id="page-subtitle" class="muted">Canlı donanım telemetrisi ve performans göstergeleri</p>
+        </div>
+        <div class="topbar-badges">
+          <div class="badge" id="badge-device">--</div>
+          <div class="badge cyan" id="badge-uptime">Uptime: --</div>
+          <div class="badge red" id="badge-health">Sağlık: --</div>
+        </div>
+      </header>
+
+      <!-- TAB 1: VITALS -->
+      <section class="tab-panel active" id="tab-vitals">
+        <div class="gauge-grid">
+          <div class="card glass gauge-card">
+            <div class="card-head">
+              <span class="card-title">CPU KULLANIMI</span>
+              <span class="chip cyan" id="cpu-temp-chip">-- °C</span>
+            </div>
+            <div class="radial-wrap">
+              <svg class="radial" viewBox="0 0 120 120">
+                <circle class="track" cx="60" cy="60" r="50" />
+                <circle class="progress red" id="gauge-cpu" cx="60" cy="60" r="50" />
+              </svg>
+              <div class="radial-center">
+                <div class="radial-val" id="val-cpu">0%</div>
+                <div class="radial-sub" id="sub-cpu">-- GHz</div>
+              </div>
+            </div>
+            <div class="card-foot muted" id="name-cpu">Algılanıyor...</div>
+          </div>
+
+          <div class="card glass gauge-card">
+            <div class="card-head">
+              <span class="card-title">BELLEK (RAM)</span>
+              <span class="chip" id="ram-detail-chip">-- / -- GB</span>
+            </div>
+            <div class="radial-wrap">
+              <svg class="radial" viewBox="0 0 120 120">
+                <circle class="track" cx="60" cy="60" r="50" />
+                <circle class="progress cyan" id="gauge-ram" cx="60" cy="60" r="50" />
+              </svg>
+              <div class="radial-center">
+                <div class="radial-val" id="val-ram">0%</div>
+                <div class="radial-sub" id="sub-ram">-- GB boş</div>
+              </div>
+            </div>
+            <div class="card-foot muted" id="sub-swap">Swap: --</div>
+          </div>
+
+          <div class="card glass gauge-card">
+            <div class="card-head">
+              <span class="card-title">GPU</span>
+              <span class="chip red" id="gpu-source-chip">--</span>
+            </div>
+            <div class="radial-wrap">
+              <svg class="radial" viewBox="0 0 120 120">
+                <circle class="track" cx="60" cy="60" r="50" />
+                <circle class="progress red" id="gauge-gpu" cx="60" cy="60" r="50" />
+              </svg>
+              <div class="radial-center">
+                <div class="radial-val" id="val-gpu">N/A</div>
+                <div class="radial-sub" id="sub-gpu-temp">-- °C</div>
+              </div>
+            </div>
+            <div class="card-foot muted" id="name-gpu">Algılanıyor...</div>
+          </div>
+
+          <div class="card glass gauge-card">
+            <div class="card-head">
+              <span class="card-title">VRAM / SAĞLIK</span>
+              <span class="chip cyan" id="ai-mini-chip">AI: Warmup</span>
+            </div>
+            <div class="radial-wrap">
+              <svg class="radial" viewBox="0 0 120 120">
+                <circle class="track" cx="60" cy="60" r="50" />
+                <circle class="progress cyan" id="gauge-health" cx="60" cy="60" r="50" />
+              </svg>
+              <div class="radial-center">
+                <div class="radial-val" id="val-health">--</div>
+                <div class="radial-sub" id="sub-vram">VRAM: --</div>
+              </div>
+            </div>
+            <div class="card-foot muted" id="sub-procs">Aktif işlem: --</div>
+          </div>
+        </div>
+
+        <div class="two-col">
+          <div class="card glass">
+            <div class="card-head">
+              <span class="card-title">CANLI PERFORMANS GRAFİĞİ</span>
+              <div class="legend">
+                <span><i class="swatch red"></i>CPU %</span>
+                <span><i class="swatch cyan"></i>RAM %</span>
+              </div>
+            </div>
+            <canvas id="vitals-chart" height="170"></canvas>
+          </div>
+
+          <div class="card glass">
+            <div class="card-head">
+              <span class="card-title">DİSK &amp; AĞ AKIŞI</span>
+              <span class="chip" id="gpu-note-chip">Anlık MB/s</span>
+            </div>
+            <div class="io-stats">
+              <div class="io-box">
+                <span class="muted">Disk Okuma</span>
+                <strong class="cyan-text" id="val-disk-read">0.00 MB/s</strong>
+              </div>
+              <div class="io-box">
+                <span class="muted">Disk Yazma</span>
+                <strong class="red-text" id="val-disk-write">0.00 MB/s</strong>
+              </div>
+              <div class="io-box">
+                <span class="muted">Ağ İndirme</span>
+                <strong class="cyan-text" id="val-net-down">0.000 MB/s</strong>
+              </div>
+              <div class="io-box">
+                <span class="muted">Ağ Yükleme</span>
+                <strong class="red-text" id="val-net-up">0.000 MB/s</strong>
+              </div>
+            </div>
+            <div class="disk-list" id="disk-partitions"></div>
+          </div>
+        </div>
+
+        <div class="card glass">
+          <div class="card-head">
+            <span class="card-title">ÇEKİRDEK BAZLI CPU YÜKÜ</span>
+            <span class="muted small" id="core-count-label">-- Çekirdek</span>
+          </div>
+          <div class="cores-grid" id="cpu-cores-grid"></div>
+        </div>
+      </section>
+
+      <!-- TAB 2: DIAGNOSTICS -->
+      <section class="tab-panel" id="tab-diagnostics">
+        <div class="diag-grid">
+          <div class="card glass">
+            <div class="card-head">
+              <span class="card-title">BATARYA SAĞLIĞI (POWERCFG)</span>
+              <button class="btn primary sm" id="btn-battery-scan">Raporu Analiz Et</button>
+            </div>
+            <div id="battery-content" class="diag-body">
+              <p class="muted">Windows <code>powercfg /batteryreport</code> çıktısını ayrıştırarak tasarım/tam kapasite, sağlık yüzdesi ve döngü sayısını görüntüleyin.</p>
+            </div>
+          </div>
+
+          <div class="card glass">
+            <div class="card-head">
+              <span class="card-title">MİKROFON SEVİYE TESTİ</span>
+              <button class="btn cyan sm" id="btn-mic-test">1.2s Test Et</button>
+            </div>
+            <div class="diag-body">
+              <div class="field-row">
+                <label class="muted small" for="mic-select">Giriş Cihazı</label>
+                <select id="mic-select" class="input"></select>
+              </div>
+              <div class="meter-track">
+                <div class="meter-fill" id="mic-meter-fill" style="width: 0%"></div>
+              </div>
+              <div id="mic-result" class="muted small">Test bekleniyor...</div>
+            </div>
+          </div>
+
+          <div class="card glass span-2">
+            <div class="card-head">
+              <span class="card-title">KAMERA KONTROLÜ (OPENCV)</span>
+              <button class="btn primary sm" id="btn-cam-check">Kamerayı Kontrol Et</button>
+            </div>
+            <div class="cam-layout">
+              <div class="cam-preview" id="cam-preview-box">
+                <span class="muted">Önizleme için "Kamerayı Kontrol Et" butonuna tıklayın.</span>
+              </div>
+              <div class="cam-info" id="cam-result">
+                <p class="muted">Kamera erişimi, çözünürlük ve parlaklık (kapak kapalı uyarısı) kontrol edilir.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: OPTIMIZER -->
+      <section class="tab-panel" id="tab-optimizer">
+        <div class="card glass optimizer-bar">
+          <div>
+            <h3>Güvenli Sistem Temizleyici</h3>
+            <p class="muted small">Hiçbir dosya onayınız olmadan silinmez. Kilitli veya kullanımdaki dosyalar hatasız atlanır.</p>
+          </div>
+          <div class="btn-group">
+            <button class="btn cyan" id="btn-scan-clean">Tara</button>
+            <button class="btn danger" id="btn-clean-selected" disabled>Seçilenleri Temizle</button>
+          </div>
+        </div>
+
+        <div id="cleaner-summary" class="summary-strip" style="display:none;">
+          <span>Toplam Bulunan: <strong id="clean-total-files">0</strong> dosya</span>
+          <span>Toplam Boyut: <strong class="cyan-text" id="clean-total-size">0 B</strong></span>
+          <span>Seçili: <strong class="red-text" id="clean-selected-count">0</strong> dosya</span>
+        </div>
+
+        <div id="cleaner-toast" class="toast" style="display:none;"></div>
+        <div id="cleaner-categories" class="cleaner-list">
+          <div class="card glass empty-state">
+            <p class="muted"><code>%TEMP%</code>, <code>C:\Windows\Temp</code>, tarayıcı önbellekleri ve büyük/eski İndirilenler dosyalarını görmek için <strong>Tara</strong> butonuna basın.</p>
+          </div>
+        </div>
+
+        <div class="card glass">
+          <div class="card-head">
+            <span class="card-title">SON TEMİZLİK GEÇMİŞİ</span>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Tarih</th>
+                  <th>Silinen Dosya</th>
+                  <th>Boşaltılan Alan</th>
+                  <th>Atlanan (Kilitli)</th>
+                </tr>
+              </thead>
+              <tbody id="cleanup-history-body">
+                <tr><td colspan="4" class="muted">Kayıt yok.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: BENCHMARK -->
+      <section class="tab-panel" id="tab-benchmark">
+        <div class="card glass bench-hero">
+          <div class="bench-left">
+            <div class="radial-wrap large">
+              <svg class="radial" viewBox="0 0 120 120">
+                <circle class="track" cx="60" cy="60" r="50" />
+                <circle class="progress red" id="gauge-bench" cx="60" cy="60" r="50" />
+              </svg>
+              <div class="radial-center">
+                <div class="radial-val" id="val-bench">--</div>
+                <div class="radial-sub" id="sub-bench-tier">HAZIR</div>
+              </div>
+            </div>
+          </div>
+          <div class="bench-right">
+            <h3>Hızlı Sistem Benchmark (5–10 sn)</h3>
+            <p class="muted small">CPU (tek/çoklu çekirdek hash &amp; matematik), RAM (NumPy bant genişliği) ve Disk (sıralı okuma/yazma) performansı ölçülerek 100 üzerinden puanlanır.</p>
+            <div class="bench-subscores">
+              <div class="sub-box"><span class="muted">CPU Skoru</span><strong class="red-text" id="bench-cpu">--</strong></div>
+              <div class="sub-box"><span class="muted">RAM Skoru</span><strong class="cyan-text" id="bench-ram">--</strong></div>
+              <div class="sub-box"><span class="muted">Disk Skoru</span><strong class="cyan-text" id="bench-disk">--</strong></div>
+            </div>
+            <div class="btn-group">
+              <button class="btn primary" id="btn-run-bench">Benchmark Başlat</button>
+              <span class="muted small" id="bench-status-msg"></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card glass">
+          <div class="card-head">
+            <span class="card-title">DETAYLI METRİKLER &amp; GEÇMİŞ</span>
+          </div>
+          <div id="bench-details" class="muted small" style="margin-bottom: 12px;">Henüz test çalıştırılmadı.</div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Tarih</th>
+                  <th>Toplam</th>
+                  <th>CPU</th>
+                  <th>RAM</th>
+                  <th>Disk</th>
+                  <th>Sınıf</th>
+                </tr>
+              </thead>
+              <tbody id="bench-history-body">
+                <tr><td colspan="6" class="muted">Kayıt yok.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: AI RADAR -->
+      <section class="tab-panel" id="tab-ai-radar">
+        <div class="two-col">
+          <div class="card glass ai-hero">
+            <div class="card-head">
+              <span class="card-title">ISOLATION FOREST RADAR</span>
+              <button class="btn cyan sm" id="btn-ai-retrain">Modeli Yeniden Eğit</button>
+            </div>
+            <div class="ai-status-body">
+              <div class="radar-ring" id="ai-radar-ring">
+                <div class="radar-sweep"></div>
+                <div class="radar-core" id="ai-core-label">WARMUP</div>
+              </div>
+              <div class="ai-meta">
+                <div class="meta-line"><span class="muted">Durum</span><strong id="ai-state-text">Isınıyor...</strong></div>
+                <div class="meta-line"><span class="muted">Örnek Sayısı</span><strong id="ai-samples-text">0 / 30</strong></div>
+                <div class="meta-line"><span class="muted">Sağlık Skoru</span><strong class="cyan-text" id="ai-health-text">-- / 100</strong></div>
+                <div class="meta-line"><span class="muted">Anomali Skoru</span><strong id="ai-score-text">0.0000</strong></div>
+                <div class="meta-line"><span class="muted">Toplam Anomali</span><strong class="red-text" id="ai-total-text">0</strong></div>
+                <div class="progress-bar-wrap">
+                  <div class="progress-bar-fill" id="ai-warmup-bar" style="width: 0%"></div>
+                </div>
+                <div id="ai-reasons-box" class="reasons-box muted small">Aktif anomali tespit edilmedi.</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card glass">
+            <div class="card-head">
+              <span class="card-title">ANOMALİ GEÇMİŞİ</span>
+              <button class="btn sm" id="btn-ai-refresh">Yenile</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Zaman</th>
+                    <th>Seviye</th>
+                    <th>Sağlık</th>
+                    <th>Nedenler</th>
+                  </tr>
+                </thead>
+                <tbody id="ai-anomaly-body">
+                  <tr><td colspan="4" class="muted">Henüz anomali kaydı yok.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Confirmation Modal for Safe Cleanup -->
+  <div class="modal-backdrop" id="confirm-modal" style="display:none;">
+    <div class="modal glass">
+      <h3>Temizlik Onayı</h3>
+      <p id="confirm-modal-text" class="muted">Seçili dosyalar kalıcı olarak silinecektir. Devam etmek istiyor musunuz?</p>
+      <div class="modal-actions">
+        <button class="btn" id="btn-modal-cancel">İptal</button>
+        <button class="btn danger" id="btn-modal-confirm">Evet, Güvenle Temizle</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
