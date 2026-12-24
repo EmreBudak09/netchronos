@@ -1,7 +1,3 @@
-<p align="center">
-  <img src="docs/assets/banner.jpg" alt="NetChronos — System Command Suite Banner" width="100%" />
-</p>
-
 <h1 align="center">NETCHRONOS</h1>
 
 <p align="center">
@@ -25,9 +21,22 @@
 
 > **Sıfır Hardcode Prensibi:** Hangi bilgisayara kurulursa kurulsun (NVIDIA, AMD, Intel, masaüstü veya laptop) sistemin gerçek donanımını dinamik olarak algılar. NVIDIA GPU yoksa hata vermeden Windows `WMI` / `CIM` fallback mekanizmasına geçer.
 
+## Ekran Görüntüleri
+
+### System Vitals (Canlı Telemetri)
 <p align="center">
-  <img src="docs/assets/dashboard-preview.jpg" alt="NetChronos Dashboard Preview" width="100%" />
+  <img src="docs/assets/vitals.png" alt="NetChronos System Vitals" width="100%" />
 </p>
+
+### AI Anomaly Radar (Tahmin, Kök Neden & Anomali Geçmişi)
+<p align="center">
+  <img src="docs/assets/ai-radar.png" alt="NetChronos AI Anomaly Radar" width="100%" />
+</p>
+
+### Diğer Sekmeler
+| Diagnostics | Optimizer | Benchmark |
+| :---: | :---: | :---: |
+| <img src="docs/assets/diagnostics.png" alt="Diagnostics" /> | <img src="docs/assets/optimizer.png" alt="Optimizer" /> | <img src="docs/assets/benchmark.png" alt="Benchmark" /> |
 
 ---
 
