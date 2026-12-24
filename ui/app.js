@@ -89,7 +89,11 @@
       if (tab === "diagnostics") loadAudioDevices();
       if (tab === "optimizer") loadCleanupHistory();
       if (tab === "benchmark") loadBenchmarkHistory();
-      if (tab === "ai-radar") loadAnomalies();
+      if (tab === "ai-radar") {
+        loadAnomalies();
+        loadForecast();
+        loadRootCause();
+      }
     });
   });
 
@@ -286,6 +290,26 @@
       const reasons = ai.reasons || [];
       $("ai-reasons-box").textContent =
         reasons.length > 0 ? reasons.join(" • ") : "Aktif anomali tespit edilmedi.";
+    }
+
+    // Live root-cause processes & stress status from WebSocket
+    if (Array.isArray(payload.top_processes)) {
+      renderRootProcesses(payload.top_processes);
+    }
+    if (payload.stress_test) {
+      const chip = $("stress-status-chip");
+      const btnStress = $("btn-demo-stress");
+      if (chip) {
+        if (payload.stress_test.running) {
+          chip.textContent = `Stres: ${payload.stress_test.remaining_seconds} sn`;
+          chip.className = "chip red";
+          if (btnStress) btnStress.disabled = true;
+        } else {
+          chip.textContent = "Demo: Hazır";
+          chip.className = "chip cyan";
+          if (btnStress) btnStress.disabled = false;
+        }
+      }
     }
   }
 
@@ -692,22 +716,142 @@
     }
   }
 
-  // ---- AI Radar ----
+  // ---- AI Radar (Phase 2) ----
+  function showAiToast(msg, kind = "ok") {
+    const toast = $("ai-action-toast");
+    if (!toast) return;
+    toast.className = `toast${kind === "warn" ? " warn" : kind === "danger" ? " danger" : ""}`;
+    toast.textContent = msg;
+    toast.style.display = "block";
+  }
+
+  function renderRootProcesses(processes) {
+    const body = $("ai-root-body");
+    if (!body) return;
+    if (!processes || !processes.length) {
+      body.innerHTML = `<tr><td colspan="4" class="muted">Süreç bilgisi yok.</td></tr>`;
+      return;
+    }
+    body.innerHTML = processes
+      .map(
+        (p) => `
+      <tr>
+        <td title="${p.name}"><strong>${p.name}</strong></td>
+        <td class="muted">${p.pid}</td>
+        <td class="red-text">${Number(p.cpu_percent ?? 0).toFixed(1)}%</td>
+        <td class="cyan-text">${Number(p.memory_mb ?? 0).toFixed(1)} MB</td>
+      </tr>`
+      )
+      .join("");
+  }
+
+  async function loadRootCause() {
+    try {
+      const res = await fetch("/api/ml/root-cause?limit=5");
+      const data = await res.json();
+      if (data.processes) renderRootProcesses(data.processes);
+    } catch {
+      // ignore
+    }
+  }
+
+  function trendLabel(trend) {
+    if (trend === "rising") return { text: "↑ Yükseliyor", cls: "chip red" };
+    if (trend === "falling") return { text: "↓ Düşüyor", cls: "chip cyan" };
+    if (trend === "stable") return { text: "→ Stabil", cls: "chip" };
+    return { text: "Veri Bekleniyor", cls: "chip" };
+  }
+
+  async function loadForecast() {
+    try {
+      const res = await fetch("/api/ml/forecast");
+      const data = await res.json();
+      if (!data.ok) {
+        $("fc-cpu-val").textContent = "--%";
+        $("fc-ram-val").textContent = "--%";
+        $("fc-cpu-meta").textContent = data.message || "Veri bekleniyor...";
+        $("fc-ram-meta").textContent = data.message || "Veri bekleniyor...";
+        return;
+      }
+      const ct = trendLabel(data.cpu_trend);
+      const rt = trendLabel(data.ram_trend);
+      $("fc-cpu-val").textContent = data.cpu_forecast != null ? `${data.cpu_forecast}%` : "--%";
+      $("fc-ram-val").textContent = data.ram_forecast != null ? `${data.ram_forecast}%` : "--%";
+      $("fc-cpu-trend").textContent = ct.text;
+      $("fc-cpu-trend").className = ct.cls;
+      $("fc-ram-trend").textContent = rt.text;
+      $("fc-ram-trend").className = rt.cls;
+      $("fc-cpu-meta").textContent = `Mevcut: ${data.cpu_current ?? "--"}% • Eğim: ${data.cpu_slope_per_min ?? 0}%/dk`;
+      $("fc-ram-meta").textContent = `Mevcut: ${data.ram_current ?? "--"}% • Eğim: ${data.ram_slope_per_min ?? 0}%/dk`;
+    } catch {
+      // ignore
+    }
+  }
+
   $("btn-ai-retrain").addEventListener("click", async () => {
     const btn = $("btn-ai-retrain");
     btn.disabled = true;
     try {
-      const res = await fetch("/api/ai/retrain", { method: "POST" });
+      const res = await fetch("/api/ml/train", { method: "POST" });
       const data = await res.json();
+      showAiToast(data.message || "İşlem tamamlandı.", data.ok ? "ok" : "warn");
       $("ai-reasons-box").textContent = data.message || "İşlem tamamlandı.";
     } catch (e) {
-      $("ai-reasons-box").textContent = `Yeniden eğitim hatası: ${e.message}`;
+      showAiToast(`Model eğitim hatası: ${e.message}`, "danger");
     } finally {
       btn.disabled = false;
     }
   });
 
+  $("btn-demo-stress").addEventListener("click", async () => {
+    const btn = $("btn-demo-stress");
+    btn.disabled = true;
+    try {
+      const res = await fetch("/api/demo/stress-test", { method: "POST" });
+      const data = await res.json();
+      showAiToast(data.message || "Stres testi başlatıldı.", data.ok ? "ok" : "warn");
+    } catch (e) {
+      showAiToast(`Stres testi hatası: ${e.message}`, "danger");
+      btn.disabled = false;
+    }
+  });
+
+  $("btn-export-report").addEventListener("click", async () => {
+    const btn = $("btn-export-report");
+    btn.disabled = true;
+    try {
+      const res = await fetch("/api/export-report");
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const blob = await res.blob();
+      const disp = res.headers.get("Content-Disposition") || "";
+      const match = disp.match(/filename="?([^"]+)"?/i);
+      const filename = match ? match[1] : `netchronos-report.html`;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showAiToast(`HTML sistem raporu indirildi: ${filename}`, "ok");
+    } catch (e) {
+      showAiToast(`Rapor dışa aktarma hatası: ${e.message}`, "danger");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $("btn-root-refresh").addEventListener("click", loadRootCause);
   $("btn-ai-refresh").addEventListener("click", loadAnomalies);
+
+  // Periodically refresh 5m forecast while AI Radar tab is visible
+  setInterval(() => {
+    const panel = $("tab-ai-radar");
+    if (panel && panel.classList.contains("active")) {
+      loadForecast();
+    }
+  }, 5000);
 
   async function loadAnomalies() {
     const body = $("ai-anomaly-body");

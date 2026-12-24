@@ -227,6 +227,18 @@ class SystemCollector:
             self._last_net = None
 
         self._last_snapshot: dict[str, Any] | None = None
+        self._proc_cache: dict[int, psutil.Process] = {}
+        self._cpu_logical = max(1, psutil.cpu_count(logical=True) or 1)
+        # Prime process CPU counters lightly once
+        try:
+            for p in psutil.process_iter(["pid"]):
+                try:
+                    p.cpu_percent(interval=None)
+                    self._proc_cache[p.pid] = p
+                except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+                    continue
+        except Exception:
+            pass
 
     def _init_nvml(self) -> None:
         if not _PYNVML_AVAILABLE:
@@ -587,6 +599,57 @@ class SystemCollector:
             "boot_time": psutil.boot_time(),
             "username": os.environ.get("USERNAME") or os.environ.get("USER") or "user",
         }
+
+    def get_top_processes(self, limit: int = 5) -> list[dict[str, Any]]:
+        """Return top CPU/RAM consuming processes safely without crashing."""
+        limit = max(1, min(int(limit), 25))
+        entries: list[dict[str, Any]] = []
+        active_pids: set[int] = set()
+
+        try:
+            for proc in psutil.process_iter(["pid", "name", "memory_info", "memory_percent"]):
+                try:
+                    pid = int(proc.info.get("pid") or 0)
+                    name = (proc.info.get("name") or "").strip()
+                    if pid == 0 or not name or name.lower() in ("system idle process", "idle"):
+                        continue
+                    active_pids.add(pid)
+
+                    cached = self._proc_cache.get(pid)
+                    if cached is None:
+                        cached = proc
+                        self._proc_cache[pid] = cached
+                        raw_cpu = cached.cpu_percent(interval=None)
+                    else:
+                        raw_cpu = cached.cpu_percent(interval=None)
+
+                    cpu_pct = round(min(100.0, float(raw_cpu) / self._cpu_logical), 1)
+                    mem_info = proc.info.get("memory_info")
+                    mem_mb = round((mem_info.rss / (1024 ** 2)), 1) if mem_info else 0.0
+                    mem_pct = round(float(proc.info.get("memory_percent") or 0.0), 1)
+
+                    entries.append(
+                        {
+                            "pid": pid,
+                            "name": name,
+                            "cpu_percent": cpu_pct,
+                            "memory_mb": mem_mb,
+                            "memory_percent": mem_pct,
+                        }
+                    )
+                except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess, OSError):
+                    continue
+        except Exception:
+            return []
+
+        # Clean up dead processes from cache
+        for dead_pid in list(self._proc_cache.keys()):
+            if dead_pid not in active_pids:
+                self._proc_cache.pop(dead_pid, None)
+
+        # Rank primarily by CPU load, with RAM MB as tie-breaker/weight
+        entries.sort(key=lambda x: (x["cpu_percent"], x["memory_mb"]), reverse=True)
+        return entries[:limit]
 
     def close(self) -> None:
         if self._nvml_initialized and _PYNVML_AVAILABLE:

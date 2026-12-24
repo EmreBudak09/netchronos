@@ -536,6 +536,45 @@ code {
   gap: 10px;
 }
 
+.btn-group.wrap {
+  flex-wrap: wrap;
+}
+
+.forecast-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.forecast-card {
+  padding: 14px 18px;
+}
+
+.forecast-main {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.forecast-val {
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+}
+
+.toast.warn {
+  background: rgba(255, 176, 32, 0.12);
+  border-color: rgba(255, 176, 32, 0.45);
+  color: #ffd88a;
+}
+
+.toast.danger {
+  background: rgba(255, 46, 76, 0.14);
+  border-color: rgba(255, 46, 76, 0.45);
+  color: #ff9eb0;
+}
+
 .input {
   background: #0d0f14;
   color: var(--text);

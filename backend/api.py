@@ -9,16 +9,17 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from .benchmark import BenchmarkEngine
+from .benchmark import BenchmarkEngine, StressTestController
 from .cleaner import clean_selected_files, scan_cleanup_targets
 from .collector import SystemCollector
 from .db import MetricsDB
 from .diagnostics import (
     check_camera,
+    generate_html_report,
     get_battery_report,
     list_audio_input_devices,
     test_microphone_level,
@@ -69,25 +70,33 @@ db = MetricsDB()
 collector = SystemCollector()
 ml_engine = AnomalyEngine()
 benchmark_engine = BenchmarkEngine()
+stress_controller = StressTestController()
 ws_manager = ConnectionManager()
 
 _latest_payload: dict[str, Any] = {}
+_latest_top_processes: list[dict[str, Any]] = []
 _bg_task: asyncio.Task[None] | None = None
 
 
 async def _metrics_loop() -> None:
     """Continuously collect metrics every 1s, score with ML, persist & broadcast."""
-    global _latest_payload
+    global _latest_payload, _latest_top_processes
     tick = 0
     while True:
         try:
             snapshot = await asyncio.to_thread(collector.collect)
             ai_state = await asyncio.to_thread(ml_engine.evaluate, snapshot)
 
+            # Refresh top processes on anomaly or every 3 seconds
+            if ai_state.get("is_anomaly") or tick % 3 == 0 or not _latest_top_processes:
+                _latest_top_processes = await asyncio.to_thread(collector.get_top_processes, 5)
+
             payload = {
                 "type": "metrics",
                 "metrics": snapshot,
                 "ai": ai_state,
+                "top_processes": _latest_top_processes,
+                "stress_test": stress_controller.get_status(),
             }
             _latest_payload = payload
 
@@ -259,7 +268,73 @@ async def api_ai_anomalies(limit: int = 40) -> dict[str, Any]:
 
 @app.post("/api/ai/retrain")
 async def api_ai_retrain() -> dict[str, Any]:
-    return await asyncio.to_thread(ml_engine.retrain)
+    rows = await asyncio.to_thread(db.get_recent_metrics, 2000)
+    return await asyncio.to_thread(ml_engine.train_model, rows)
+
+
+# ---- Phase 2 Endpoints ----
+@app.post("/api/ml/train")
+async def api_ml_train() -> dict[str, Any]:
+    rows = await asyncio.to_thread(db.get_recent_metrics, 2000)
+    return await asyncio.to_thread(ml_engine.train_model, rows)
+
+
+@app.get("/api/ml/forecast")
+async def api_ml_forecast() -> dict[str, Any]:
+    rows = await asyncio.to_thread(db.get_recent_metrics, 120)
+    return await asyncio.to_thread(ml_engine.forecast_next_5m, rows)
+
+
+@app.get("/api/ml/root-cause")
+async def api_ml_root_cause(limit: int = 5) -> dict[str, Any]:
+    procs = await asyncio.to_thread(collector.get_top_processes, limit)
+    ai_info = _latest_payload.get("ai", {}) if _latest_payload else {}
+    return {
+        "ok": True,
+        "ts": time.time(),
+        "is_anomaly": bool(ai_info.get("is_anomaly")),
+        "reasons": ai_info.get("reasons", []),
+        "processes": procs,
+    }
+
+
+@app.post("/api/demo/stress-test")
+async def api_demo_stress_test(duration_seconds: float = 10.0) -> dict[str, Any]:
+    return await asyncio.to_thread(stress_controller.start, duration_seconds, 256)
+
+
+@app.get("/api/demo/stress-test/status")
+async def api_demo_stress_test_status() -> dict[str, Any]:
+    return stress_controller.get_status()
+
+
+@app.get("/api/export-report", response_class=HTMLResponse)
+async def api_export_report() -> HTMLResponse:
+    sys_info = await asyncio.to_thread(collector.get_system_info)
+    metrics = _latest_payload.get("metrics") if _latest_payload else await asyncio.to_thread(collector.collect)
+    ai_status = await asyncio.to_thread(ml_engine.get_status)
+    if _latest_payload.get("ai"):
+        ai_status["health_score"] = _latest_payload["ai"].get("health_score")
+    battery = await asyncio.to_thread(get_battery_report)
+    benchmarks = await asyncio.to_thread(db.get_benchmark_history, 5)
+    anomalies = await asyncio.to_thread(db.get_anomalies, 20)
+    top_procs = await asyncio.to_thread(collector.get_top_processes, 5)
+
+    report_html = await asyncio.to_thread(
+        generate_html_report,
+        sys_info,
+        metrics,
+        battery,
+        benchmarks,
+        ai_status,
+        anomalies,
+        top_procs,
+    )
+    filename = f"netchronos-report-{time.strftime('%Y%m%d-%H%M%S')}.html"
+    return HTMLResponse(
+        content=report_html,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @app.websocket("/ws/metrics")

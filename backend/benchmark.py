@@ -222,3 +222,112 @@ class BenchmarkEngine:
         finally:
             self.running = False
             self._lock.release()
+
+
+class StressTestController:
+    """Safe, non-blocking 10-second controlled CPU/RAM load generator for Demo mode."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._active = False
+        self._started_at: float | None = None
+        self._ends_at: float | None = None
+        self._duration_s = 10.0
+        self._stop_event = threading.Event()
+        self._last_completed_at: float | None = None
+
+    def _cpu_burn(self, stop_event: threading.Event) -> None:
+        x = 1.0001
+        while not stop_event.is_set():
+            # Lightly bounded CPU burst
+            for _ in range(50000):
+                x = math.sqrt(x * 1.0003 + 1.2345)
+                if x > 1e6:
+                    x = 1.0001
+
+    def _run_demo(self, duration_s: float, ram_mb: int) -> None:
+        workers: list[threading.Thread] = []
+        mem_blocks: list[bytearray] = []
+        try:
+            logical = psutil.cpu_count(logical=True) or 4
+            # Use up to 75% of logical threads so UI/OS remain completely responsive
+            num_workers = max(2, min(6, int(logical * 0.75)))
+
+            # Cap RAM allocation safely based on available memory
+            free_mb = psutil.virtual_memory().available / (1024 ** 2)
+            safe_ram_mb = int(min(ram_mb, max(64, free_mb * 0.15)))
+            chunk_mb = 32
+            for _ in range(max(1, safe_ram_mb // chunk_mb)):
+                if self._stop_event.is_set():
+                    break
+                block = bytearray(chunk_mb * 1024 * 1024)
+                # Touch pages so OS commits memory visibly
+                for i in range(0, len(block), 4096):
+                    block[i] = 1
+                mem_blocks.append(block)
+
+            for idx in range(num_workers):
+                t = threading.Thread(
+                    target=self._cpu_burn,
+                    args=(self._stop_event,),
+                    daemon=True,
+                    name=f"netchronos-stress-{idx}",
+                )
+                t.start()
+                workers.append(t)
+
+            self._stop_event.wait(timeout=duration_s)
+        except Exception:
+            pass
+        finally:
+            self._stop_event.set()
+            for t in workers:
+                t.join(timeout=1.0)
+            mem_blocks.clear()
+            with self._lock:
+                self._active = False
+                self._last_completed_at = time.time()
+
+    def start(self, duration_s: float = 10.0, ram_mb: int = 256) -> dict[str, Any]:
+        duration_s = max(3.0, min(float(duration_s), 15.0))
+        with self._lock:
+            if self._active:
+                rem = max(0.0, (self._ends_at or time.time()) - time.time())
+                return {
+                    "ok": False,
+                    "running": True,
+                    "remaining_seconds": round(rem, 1),
+                    "message": f"Stres testi zaten çalışıyor ({rem:.1f} sn kaldı).",
+                }
+            self._active = True
+            self._stop_event = threading.Event()
+            self._duration_s = duration_s
+            self._started_at = time.time()
+            self._ends_at = self._started_at + duration_s
+
+        t = threading.Thread(
+            target=self._run_demo,
+            args=(duration_s, ram_mb),
+            daemon=True,
+            name="netchronos-stress-coordinator",
+        )
+        t.start()
+
+        return {
+            "ok": True,
+            "running": True,
+            "duration_seconds": duration_s,
+            "ends_at": self._ends_at,
+            "message": f"Kontrollü demo stres testi başlatıldı ({int(duration_s)} sn). Test bitince kaynaklar otomatik serbest bırakılır.",
+        }
+
+    def get_status(self) -> dict[str, Any]:
+        with self._lock:
+            rem = max(0.0, (self._ends_at or 0.0) - time.time()) if self._active else 0.0
+            return {
+                "running": self._active,
+                "duration_seconds": self._duration_s,
+                "remaining_seconds": round(rem, 1),
+                "started_at": self._started_at,
+                "last_completed_at": self._last_completed_at,
+            }

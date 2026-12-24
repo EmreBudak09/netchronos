@@ -13,7 +13,8 @@ import numpy as np
 from sklearn.ensemble import IsolationForest
 from sklearn.preprocessing import StandardScaler
 
-DEFAULT_MODEL_PATH = Path(__file__).resolve().parent.parent / "models" / "isolation_forest.pkl"
+DEFAULT_MODEL_PATH = Path(__file__).resolve().parent.parent / "models" / "anomaly_model.pkl"
+LEGACY_MODEL_PATH = Path(__file__).resolve().parent.parent / "models" / "isolation_forest.pkl"
 MIN_SAMPLES_TO_TRAIN = 30
 AUTO_RETRAIN_INTERVAL = 180  # retrain every N new samples
 
@@ -91,10 +92,11 @@ class AnomalyEngine:
             pass
 
     def _load_model(self) -> None:
-        if not self.model_path.exists():
+        candidate = self.model_path if self.model_path.exists() else LEGACY_MODEL_PATH
+        if not candidate.exists():
             return
         try:
-            with open(self.model_path, "rb") as f:
+            with open(candidate, "rb") as f:
                 payload = pickle.load(f)
             if (
                 payload.get("feature_names") == self.FEATURE_NAMES
@@ -128,24 +130,166 @@ class AnomalyEngine:
         self._save_model()
         return True
 
-    def retrain(self) -> dict[str, Any]:
+    def train_model(self, db_rows: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+        """Train Isolation Forest from SQLite historical metrics and save to models/anomaly_model.pkl."""
         with self._lock:
-            if len(self._buffer) < MIN_SAMPLES_TO_TRAIN:
+            matrix: list[list[float]] = []
+
+            def _num(val: Any) -> float:
+                if val is None:
+                    return 0.0
+                try:
+                    return float(val)
+                except (TypeError, ValueError):
+                    return 0.0
+
+            if db_rows:
+                for row in db_rows:
+                    matrix.append(
+                        [
+                            _num(row.get("cpu_percent")),
+                            _num(row.get("ram_percent")),
+                            _num(row.get("gpu_percent")),
+                            _num(row.get("vram_percent")),
+                            _num(row.get("disk_read_mbps")),
+                            _num(row.get("disk_write_mbps")),
+                            _num(row.get("net_up_mbps")),
+                            _num(row.get("net_down_mbps")),
+                            _num(row.get("cpu_temp")),
+                            _num(row.get("gpu_temp")),
+                        ]
+                    )
+
+            # Fallback to live buffer if DB has fewer rows than buffer
+            if len(matrix) < MIN_SAMPLES_TO_TRAIN and len(self._buffer) > len(matrix):
+                matrix = list(self._buffer)
+
+            if len(matrix) < MIN_SAMPLES_TO_TRAIN:
                 return {
                     "ok": False,
-                    "message": f"Eğitim için en az {MIN_SAMPLES_TO_TRAIN} örnek gerekli (mevcut: {len(self._buffer)}).",
-                    "samples_collected": len(self._buffer),
+                    "warning": True,
+                    "message": (
+                        f"Model eğitimi için yeterli veri yok "
+                        f"(mevcut: {len(matrix)}, gereken: {MIN_SAMPLES_TO_TRAIN}). "
+                        f"Uygulamayı birkaç saniye daha çalıştırıp tekrar deneyin."
+                    ),
+                    "samples_available": len(matrix),
                     "samples_required": MIN_SAMPLES_TO_TRAIN,
                 }
-            ok = self._fit_locked()
+
+            try:
+                X = np.asarray(matrix, dtype=np.float64)
+                # Guard against NaN/Inf
+                X = np.nan_to_num(X, nan=0.0, posinf=0.0, neginf=0.0)
+                scaler = StandardScaler()
+                X_scaled = scaler.fit_transform(X)
+                model = IsolationForest(
+                    n_estimators=120,
+                    contamination=0.05,
+                    random_state=42,
+                    n_jobs=1,
+                )
+                model.fit(X_scaled)
+                self._scaler = scaler
+                self._model = model
+                self._trained_at = time.time()
+                self._samples_since_train = 0
+                self._save_model()
+                return {
+                    "ok": True,
+                    "warning": False,
+                    "message": f"Model {len(matrix)} kayıt ile eğitildi ve {self.model_path.name} olarak kaydedildi.",
+                    "model_path": str(self.model_path),
+                    "samples_used": len(matrix),
+                    "trained_at": self._trained_at,
+                }
+            except Exception as exc:
+                return {
+                    "ok": False,
+                    "warning": True,
+                    "message": f"Model eğitimi sırasında hata oluştu: {exc}",
+                    "samples_available": len(matrix),
+                    "samples_required": MIN_SAMPLES_TO_TRAIN,
+                }
+
+    def forecast_next_5m(self, recent_rows: list[dict[str, Any]]) -> dict[str, Any]:
+        """Predict CPU and RAM utilization 5 minutes ahead using damped linear regression."""
+        horizon_s = 300.0
+        now = time.time()
+
+        # Filter to roughly last 60-90 seconds (or take most recent rows if sparse)
+        window = [r for r in recent_rows if r.get("ts") and (now - float(r["ts"])) <= 90.0]
+        if len(window) < 5:
+            window = recent_rows[-30:] if recent_rows else []
+
+        if len(window) < 5:
             return {
-                "ok": ok,
-                "message": "Isolation Forest modeli güncel sistem davranışıyla yeniden eğitildi."
-                if ok
-                else "Model eğitilemedi.",
-                "trained_at": self._trained_at,
-                "samples_used": len(self._buffer),
+                "ok": False,
+                "samples_used": len(window),
+                "horizon_seconds": int(horizon_s),
+                "cpu_current": None,
+                "ram_current": None,
+                "cpu_forecast": None,
+                "ram_forecast": None,
+                "cpu_trend": "insufficient",
+                "ram_trend": "insufficient",
+                "message": "5 dakikalık tahmin için en az 5 zaman serisi örneği bekleniyor.",
             }
+
+        def _predict_series(key: str) -> tuple[float | None, float | None, str, float]:
+            pts = [
+                (float(r["ts"]), float(r[key]))
+                for r in window
+                if r.get("ts") is not None and r.get(key) is not None
+            ]
+            if len(pts) < 3:
+                return None, None, "insufficient", 0.0
+
+            t0 = pts[0][0]
+            xs = np.asarray([p[0] - t0 for p in pts], dtype=np.float64)
+            ys = np.asarray([p[1] for p in pts], dtype=np.float64)
+            current = float(ys[-1])
+
+            # Degenerate timestamps check
+            if float(xs[-1] - xs[0]) < 1.0:
+                return round(current, 1), round(current, 1), "stable", 0.0
+
+            slope, intercept = np.polyfit(xs, ys, 1)
+            # Apply damping factor (0.35) so short 60s spikes don't wildly extrapolate to 0/100
+            raw_delta = float(slope) * horizon_s * 0.35
+            raw_delta = max(-35.0, min(35.0, raw_delta))
+            pred = max(0.0, min(100.0, current + raw_delta))
+
+            diff = pred - current
+            if diff >= 3.0:
+                trend = "rising"
+            elif diff <= -3.0:
+                trend = "falling"
+            else:
+                trend = "stable"
+
+            return round(current, 1), round(pred, 1), trend, round(float(slope) * 60.0, 2)
+
+        cpu_cur, cpu_pred, cpu_trend, cpu_slope_min = _predict_series("cpu_percent")
+        ram_cur, ram_pred, ram_trend, ram_slope_min = _predict_series("ram_percent")
+
+        return {
+            "ok": True,
+            "samples_used": len(window),
+            "horizon_seconds": int(horizon_s),
+            "cpu_current": cpu_cur,
+            "ram_current": ram_cur,
+            "cpu_forecast": cpu_pred,
+            "ram_forecast": ram_pred,
+            "cpu_trend": cpu_trend,
+            "ram_trend": ram_trend,
+            "cpu_slope_per_min": cpu_slope_min,
+            "ram_slope_per_min": ram_slope_min,
+            "message": f"Son {len(window)} örneğe göre 5 dakika sonrası tahmin edildi.",
+        }
+
+    def retrain(self) -> dict[str, Any]:
+        return self.train_model()
 
     def _identify_reasons(self, snapshot: dict[str, Any], is_anomaly: bool) -> list[str]:
         reasons: list[str] = []

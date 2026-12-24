@@ -349,11 +349,51 @@
 
       <!-- TAB 5: AI RADAR -->
       <section class="tab-panel" id="tab-ai-radar">
+        <!-- Phase 2 Action Bar -->
+        <div class="card glass optimizer-bar">
+          <div>
+            <h3>AI Kontrol Merkezi &amp; Demo Modu</h3>
+            <p class="muted small">SQLite verisiyle Isolation Forest modelini eğitin, kontrollü stres testi çalıştırın veya tek dosyalık HTML sistem raporu indirin.</p>
+          </div>
+          <div class="btn-group wrap">
+            <button class="btn cyan sm" id="btn-ai-retrain">Modeli Eğit</button>
+            <button class="btn primary sm" id="btn-demo-stress">Stres Testi (10 sn)</button>
+            <button class="btn sm" id="btn-export-report">Rapor İndir (HTML)</button>
+          </div>
+        </div>
+
+        <div id="ai-action-toast" class="toast" style="display:none;"></div>
+
+        <!-- 5-Minute Forecast Strip -->
+        <div class="forecast-grid">
+          <div class="card glass forecast-card">
+            <div class="card-head">
+              <span class="card-title">CPU 5 DK SONRASI TAHMİNİ</span>
+              <span class="chip" id="fc-cpu-trend">Bekleniyor</span>
+            </div>
+            <div class="forecast-main">
+              <div class="forecast-val red-text" id="fc-cpu-val">--%</div>
+              <div class="muted small" id="fc-cpu-meta">Mevcut: --% • Eğim: --/dk</div>
+            </div>
+          </div>
+
+          <div class="card glass forecast-card">
+            <div class="card-head">
+              <span class="card-title">RAM 5 DK SONRASI TAHMİNİ</span>
+              <span class="chip" id="fc-ram-trend">Bekleniyor</span>
+            </div>
+            <div class="forecast-main">
+              <div class="forecast-val cyan-text" id="fc-ram-val">--%</div>
+              <div class="muted small" id="fc-ram-meta">Mevcut: --% • Eğim: --/dk</div>
+            </div>
+          </div>
+        </div>
+
         <div class="two-col">
           <div class="card glass ai-hero">
             <div class="card-head">
               <span class="card-title">ISOLATION FOREST RADAR</span>
-              <button class="btn cyan sm" id="btn-ai-retrain">Modeli Yeniden Eğit</button>
+              <span class="chip cyan" id="stress-status-chip">Demo: Hazır</span>
             </div>
             <div class="ai-status-body">
               <div class="radar-ring" id="ai-radar-ring">
@@ -376,24 +416,46 @@
 
           <div class="card glass">
             <div class="card-head">
-              <span class="card-title">ANOMALİ GEÇMİŞİ</span>
-              <button class="btn sm" id="btn-ai-refresh">Yenile</button>
+              <span class="card-title">ANOMALİ KAYNAĞI / EN YOĞUN SÜREÇLER</span>
+              <button class="btn sm" id="btn-root-refresh">Yenile</button>
             </div>
             <div class="table-wrap">
               <table class="data-table">
                 <thead>
                   <tr>
-                    <th>Zaman</th>
-                    <th>Seviye</th>
-                    <th>Sağlık</th>
-                    <th>Nedenler</th>
+                    <th>Süreç Adı</th>
+                    <th>PID</th>
+                    <th>CPU %</th>
+                    <th>RAM (MB)</th>
                   </tr>
                 </thead>
-                <tbody id="ai-anomaly-body">
-                  <tr><td colspan="4" class="muted">Henüz anomali kaydı yok.</td></tr>
+                <tbody id="ai-root-body">
+                  <tr><td colspan="4" class="muted">Süreçler yükleniyor...</td></tr>
                 </tbody>
               </table>
             </div>
+          </div>
+        </div>
+
+        <div class="card glass">
+          <div class="card-head">
+            <span class="card-title">ANOMALİ GEÇMİŞİ</span>
+            <button class="btn sm" id="btn-ai-refresh">Yenile</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Zaman</th>
+                  <th>Seviye</th>
+                  <th>Sağlık</th>
+                  <th>Nedenler</th>
+                </tr>
+              </thead>
+              <tbody id="ai-anomaly-body">
+                <tr><td colspan="4" class="muted">Henüz anomali kaydı yok.</td></tr>
+              </tbody>
+            </table>
           </div>
         </div>
       </section>

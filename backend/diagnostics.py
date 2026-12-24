@@ -398,3 +398,176 @@ def check_camera(camera_index: int = 0, include_preview: bool = True) -> dict[st
                 cap.release()
             except Exception:
                 pass
+
+
+def generate_html_report(
+    system_info: dict[str, Any],
+    metrics: dict[str, Any],
+    battery: dict[str, Any],
+    benchmarks: list[dict[str, Any]],
+    ai_status: dict[str, Any],
+    anomalies: list[dict[str, Any]],
+    top_processes: list[dict[str, Any]],
+) -> str:
+    """Generate a standalone dark-themed HTML system report (OMEN Gaming Hub aesthetic)."""
+    esc = html.escape
+    generated_at = time.strftime("%d.%m.%Y %H:%M:%S")
+    cpu = metrics.get("cpu", {})
+    ram = metrics.get("ram", {})
+    gpu = metrics.get("gpu", {})
+    disk = metrics.get("disk", {})
+    net = metrics.get("network", {})
+
+    gpus_html = "".join(
+        f"<li><strong>{esc(str(g.get('name', 'GPU')))}</strong> "
+        f"<span class='muted'>({esc(str(g.get('vendor', 'N/A')))} • {esc(str(g.get('source', 'wmi')).upper())} • Driver: {esc(str(g.get('driver_version', 'N/A')))})</span></li>"
+        for g in (system_info.get("gpus") or [])
+    ) or "<li class='muted'>GPU bilgisi alınamadı.</li>"
+
+    latest_bench = benchmarks[0] if benchmarks else None
+    bench_html = (
+        f"""
+        <div class="grid-4">
+          <div class="kpi"><span>Toplam Skor</span><strong class="red">{esc(str(latest_bench.get('total_score', '--')))}</strong></div>
+          <div class="kpi"><span>CPU Skoru</span><strong>{esc(str(latest_bench.get('cpu_score', '--')))}</strong></div>
+          <div class="kpi"><span>RAM Skoru</span><strong class="cyan">{esc(str(latest_bench.get('ram_score', '--')))}</strong></div>
+          <div class="kpi"><span>Disk Skoru</span><strong class="cyan">{esc(str(latest_bench.get('disk_score', '--')))}</strong></div>
+        </div>
+        <p class="muted" style="margin-top:8px;">Sınıf: <strong class="cyan">{esc(str(latest_bench.get('tier', 'N/A')))}</strong></p>
+        """
+        if latest_bench
+        else "<p class='muted'>Henüz kaydedilmiş benchmark sonucu yok.</p>"
+    )
+
+    if battery.get("has_battery"):
+        batt_html = f"""
+        <div class="grid-4">
+          <div class="kpi"><span>Batarya Sağlığı</span><strong class="cyan">{esc(str(battery.get('health_percent', 'N/A')))}%</strong></div>
+          <div class="kpi"><span>Döngü Sayısı</span><strong class="red">{esc(str(battery.get('cycle_count', 'N/A')))}</strong></div>
+          <div class="kpi"><span>Tasarım Kapasitesi</span><strong>{esc(str(battery.get('design_capacity_mwh', 'N/A')))} mWh</strong></div>
+          <div class="kpi"><span>Tam Şarj</span><strong>{esc(str(battery.get('full_charge_capacity_mwh', 'N/A')))} mWh</strong></div>
+        </div>
+        """
+    else:
+        batt_html = f"<p class='muted'>{esc(str(battery.get('message', 'Batarya algılanmadı.')))}</p>"
+
+    proc_rows = "".join(
+        f"<tr><td>{esc(str(p.get('name', '')))}</td><td>{esc(str(p.get('pid', '')))}</td>"
+        f"<td class='red'>{esc(str(p.get('cpu_percent', 0)))}%</td>"
+        f"<td class='cyan'>{esc(str(p.get('memory_mb', 0)))} MB</td></tr>"
+        for p in (top_processes or [])
+    ) or "<tr><td colspan='4' class='muted'>Süreç bilgisi yok.</td></tr>"
+
+    anom_rows = "".join(
+        f"<tr><td>{esc(time.strftime('%d.%m.%Y %H:%M:%S', time.localtime(float(a.get('ts', 0)))))}</td>"
+        f"<td>{esc(str(a.get('severity', 'warning')).upper())}</td>"
+        f"<td>{esc(str(a.get('health_score', '--')))}</td>"
+        f"<td>{esc(', '.join(a.get('reasons') or []) or '--')}</td></tr>"
+        for a in (anomalies or [])[:15]
+    ) or "<tr><td colspan='4' class='muted'>Anomali kaydı yok.</td></tr>"
+
+    return f"""<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>NetChronos Sistem Raporu — {esc(str(system_info.get('hostname', 'PC')))}</title>
+<style>
+  body {{ margin:0; padding:28px; background:#0d0f14; color:#eef1f7; font-family:"Segoe UI",system-ui,sans-serif; }}
+  .wrap {{ max-width:980px; margin:0 auto; }}
+  header {{ display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid rgba(255,255,255,0.1); padding-bottom:16px; margin-bottom:20px; }}
+  .brand {{ font-size:24px; font-weight:800; letter-spacing:1.5px; }}
+  .brand span {{ color:#ff2e4c; }}
+  .sub {{ font-size:12px; color:#00e5ff; letter-spacing:1.4px; }}
+  .card {{ background:#151821; border:1px solid rgba(255,255,255,0.08); border-radius:14px; padding:18px 20px; margin-bottom:16px; }}
+  h2 {{ margin:0 0 12px; font-size:12px; letter-spacing:1.5px; color:#8b94a8; text-transform:uppercase; }}
+  .grid-4 {{ display:grid; grid-template-columns:repeat(4,1fr); gap:12px; }}
+  .kpi {{ background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.06); border-radius:10px; padding:12px; }}
+  .kpi span {{ display:block; font-size:11px; color:#8b94a8; margin-bottom:4px; }}
+  .kpi strong {{ font-size:19px; }}
+  .red {{ color:#ff2e4c; }}
+  .cyan {{ color:#00e5ff; }}
+  .muted {{ color:#8b94a8; font-size:13px; }}
+  ul {{ margin:8px 0 0; padding-left:18px; line-height:1.7; }}
+  table {{ width:100%; border-collapse:collapse; font-size:13px; }}
+  th, td {{ text-align:left; padding:8px 10px; border-bottom:1px solid rgba(255,255,255,0.07); }}
+  th {{ color:#8b94a8; font-size:11px; text-transform:uppercase; letter-spacing:0.8px; }}
+  footer {{ text-align:center; color:#8b94a8; font-size:12px; margin-top:20px; }}
+  @media (max-width:720px) {{ .grid-4 {{ grid-template-columns:repeat(2,1fr); }} }}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <div class="brand">NET<span>CHRONOS</span></div>
+      <div class="sub">SYSTEM DIAGNOSTIC REPORT</div>
+    </div>
+    <div style="text-align:right;" class="muted">
+      <div><strong>{esc(str(system_info.get('hostname', 'Unknown')))}</strong> ({esc(str(system_info.get('device_type', 'PC')))})</div>
+      <div>Oluşturulma: {esc(generated_at)}</div>
+    </div>
+  </header>
+
+  <section class="card">
+    <h2>Donanım Özeti</h2>
+    <div class="grid-4">
+      <div class="kpi"><span>İşletim Sistemi</span><strong style="font-size:14px;">{esc(str(system_info.get('os', 'N/A')))}</strong></div>
+      <div class="kpi"><span>İşlemci (CPU)</span><strong style="font-size:13px;">{esc(str(system_info.get('cpu_name', 'N/A')))}</strong></div>
+      <div class="kpi"><span>Çekirdek</span><strong>{esc(str(system_info.get('cpu_cores_physical', 0)))}F / {esc(str(system_info.get('cpu_cores_logical', 0)))}M</strong></div>
+      <div class="kpi"><span>Toplam Bellek</span><strong class="cyan">{esc(str(system_info.get('ram_total_gb', '--')))} GB</strong></div>
+    </div>
+    <ul>{gpus_html}</ul>
+  </section>
+
+  <section class="card">
+    <h2>Anlık Telemetri</h2>
+    <div class="grid-4">
+      <div class="kpi"><span>CPU Yükü</span><strong class="red">{esc(str(cpu.get('percent', 0)))}%</strong></div>
+      <div class="kpi"><span>RAM Yükü</span><strong class="cyan">{esc(str(ram.get('percent', 0)))}%</strong></div>
+      <div class="kpi"><span>Disk R / W</span><strong style="font-size:14px;">{esc(str(disk.get('read_mbps', 0)))} / {esc(str(disk.get('write_mbps', 0)))} MB/s</strong></div>
+      <div class="kpi"><span>Ağ ↓ / ↑</span><strong style="font-size:14px;">{esc(str(net.get('down_mbps', 0)))} / {esc(str(net.get('up_mbps', 0)))} MB/s</strong></div>
+    </div>
+    <p class="muted" style="margin-top:8px;">GPU: {esc(str(gpu.get('name', 'N/A')))} • Sıcaklık: {esc(str(gpu.get('temperature', 'N/A')))}°C • Aktif İşlem: {esc(str(metrics.get('process_count', '--')))}</p>
+  </section>
+
+  <section class="card">
+    <h2>Batarya Sağlığı</h2>
+    {batt_html}
+  </section>
+
+  <section class="card">
+    <h2>Son Benchmark Skoru</h2>
+    {bench_html}
+  </section>
+
+  <section class="card">
+    <h2>AI Anomali Durumu (Isolation Forest)</h2>
+    <div class="grid-4">
+      <div class="kpi"><span>Model Durumu</span><strong class="cyan">{esc(str(ai_status.get('state', 'warmup')).upper())}</strong></div>
+      <div class="kpi"><span>Sağlık Skoru</span><strong class="cyan">{esc(str(ai_status.get('health_score', '--')))}</strong></div>
+      <div class="kpi"><span>Toplanan Örnek</span><strong>{esc(str(ai_status.get('samples_collected', 0)))}</strong></div>
+      <div class="kpi"><span>Toplam Anomali</span><strong class="red">{esc(str(ai_status.get('total_anomalies', 0)))}</strong></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>En Yoğun 5 Süreç (Kök Neden)</h2>
+    <table>
+      <thead><tr><th>Süreç</th><th>PID</th><th>CPU</th><th>RAM</th></tr></thead>
+      <tbody>{proc_rows}</tbody>
+    </table>
+  </section>
+
+  <section class="card">
+    <h2>Son Anomali Kayıtları</h2>
+    <table>
+      <thead><tr><th>Zaman</th><th>Seviye</th><th>Sağlık</th><th>Nedenler</th></tr></thead>
+      <tbody>{anom_rows}</tbody>
+    </table>
+  </section>
+
+  <footer>NetChronos System Command Suite — Otomatik Üretilmiş Sistem Raporu</footer>
+</div>
+</body>
+</html>"""
